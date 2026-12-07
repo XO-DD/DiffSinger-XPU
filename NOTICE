@@ -1,0 +1,78 @@
+DiffSinger-XPU
+==============
+
+本项目（https://github.com/XO-DD/DiffSinger-XPU）是 openvpi/DiffSinger
+（https://github.com/openvpi/DiffSinger，Apache License 2.0）
+的第三方适配分支 / 补丁集合，用于在 Intel Arc 核显（原生 torch.xpu，无 IPEX）上
+打通 DiffSinger 主分支 v2.5.1（上游 HEAD 17d8140，v2.5.1-56-g17d8140）的训练链路。
+
+上游版权与许可
+--------------
+Original work Copyright (c) openvpi contributors.
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+本仓库随附上游完整 LICENSE 文件（Apache-2.0）。
+
+对上游文件的修改（Apache-2.0 第 4 条要求标注）
+----------------------------------------------
+1. utils/training_utils.py（由 scripts/patch_xpu_training.py 幂等修改）：
+   - 新增模块级 _register_xpu_accelerator()，向 Lightning 2.3.3 AcceleratorRegistry
+     注册 "xpu" 加速器（setup_device 使用 xpu:0，is_available 查 torch.xpu）。
+   - get_strategy() 内新增 accelerator=="xpu" 的设备分支。
+   - get_strategy() 开头新增 xpu 短路：直接返回 SingleDeviceStrategy(device=xpu:0)，
+     绕过 Lightning connector 对未知 accelerator 的 auto->cpu 回退。
+2. modules/pe/__init__.py（由 scripts/patch_xpu_training.py 幂等修改）：
+   - 将顶层 `from .rmvpe import RMVPE` 改为 try/except 惰性导入（RMVPE 缺失时置 None
+     并保留原始导入错误）；在 pe=="rmvpe" 分支增加 RMVPE is None 的清晰 ImportError。
+   - 原因：XPU 版 torch 2.15 无配套 torchaudio wheel，而 RMVPE 依赖 torchaudio；
+     parselmouth/harvest 路径不需要 RMVPE，不应被顶层导入阻断。
+3. configs/xpu_acoustic.yaml（新增文件，由补丁器生成）：
+   - accelerator=xpu、precision=32-true、strategy process_group_backend=gloo、
+     关闭仅 CUDA 的 use_fused_kernels、val_with_vocoder=false、
+     优化器由 Muon_AdamW 改为 torch.optim.AdamW（规避 XPU 上 _foreach_lerp_ 的
+     level_zero OOM/算子兼容问题）、缩小 batch/步数用于流程验证。
+
+新增文件（不修改上游模型结构/损失/推理逻辑）
+--------------------------------------------
+- configs/mini_xpu_acoustic.yaml：绑定最小合成数据集 data/mini 的 XPU 全链路训练配置。
+- dictionaries/mini.txt：仅含 a/i/u/e 的精简词典，供合成数据通过 check_coverage。
+- scripts/make_minimal_dataset.py / .ps1：生成 8 条合成歌唱 wav + transcriptions.csv。
+- scripts/run_mini_xpu_train.ps1：一键 生成数据 -> binarize -> train(XPU)。
+- scripts/probe_*.py、verify_xpu_patch.py、rebuild_venv_xpu.ps1、run_all_xpu_probes.ps1：
+  逐级验证探针与环境/编排脚本。
+
+验证范围
+--------
+已在 Intel Arc 140T（128 EU / 32GB 共享内存，驱动 32.0.101.9033）+
+torch 2.15.0+xpu + Lightning 2.3.3 + Python 3.11 上验证：
+(a) 真实 DiffSingerAcoustic 约 69M 参数的 XPU 前向/反向/优化器 step；
+(b) Lightning Trainer 级 XPU fit；
+(c) 真实 AcousticTask 训练 step（param_device=xpu:0，loss 下降）；
+(d) 真实入口 scripts/binarize.py + scripts/train.py 对最小合成数据集完成
+    binarize、20 步 XPU 训练、validation 与 checkpoint 落盘。
+以上均为“训练链路/流程打通”验证；mini 合成数据不产生可识别歌词的真实歌声模型。
+完整歌手模型训练仍需 Opencpop 或自备录音+音素时长标注数据集、主分支配套词典、
+RMVPE（可选）与主分支新版 NSF-HiFiGAN 声码器，且核显算力不适合大规模训练，
+出成品建议使用云 GPU。本项目不提供任何模型权重、数据集，也不保证在其他硬件/驱动上可用。
+
+额外使用限制（来自上游 README，发布时请保留）
+--------------------------------------------
+Any organization or individual is prohibited from using any functionalities included
+in this repository to generate someone's voice without his/her consent, including but
+not limited to government leaders, political figures, and celebrities. If you do not
+comply with this item, you could be in violation of copyright laws.
+
+免责声明
+--------
+本适配按“现状”提供，不附带任何明示或默示担保。使用本项目产生的任何后果由使用者自行承担；
+请遵守上游 Apache-2.0 许可、声音伦理条款及适用法律法规。

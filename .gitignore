@@ -1,0 +1,33 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+venv_xpu/
+
+# ---- 模型权重 / 数据集 / 训练产物（体积大且可能有许可限制，禁止入库）----
+*.ckpt
+*.pth
+*.pt
+*.bin
+*.safetensors
+*.wav
+*.mp3
+*.flac
+data/
+checkpoints/
+runs/
+lightning_logs/
+
+# ---- 本地环境 / 密钥 ----
+.env
+*.local
+*.key
+*.pem
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
