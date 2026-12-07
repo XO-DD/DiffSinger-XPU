@@ -1,0 +1,45 @@
+# DiffSinger 主分支 v2.5.1 —— Intel Arc XPU 训练配置（由 patch_xpu_training.py 生成）
+# 用法：
+#   D:\diffsinger\venv_xpu\Scripts\python.exe scripts\train.py --config configs/xpu_acoustic.yaml
+# 注意：完整训练还需数据集/词典/RMVPE/声码器；本配置先用于合成数据/小样本流程验证。
+# 若已用 make_minimal_dataset.py 生成 data/mini，可改用 configs/mini_xpu_acoustic.yaml 直接训练。
+base_config:
+  - configs/acoustic.yaml
+
+task_cls: training.acoustic_task.AcousticTask
+
+# ---- XPU / Lightning ----
+pl_trainer_accelerator: 'xpu'
+pl_trainer_devices: 1
+pl_trainer_precision: '32-true'      # Arc 140T 无 bf16 转换，先用 fp32 验证
+pl_trainer_num_nodes: 1
+pl_trainer_strategy:
+  name: auto
+  process_group_backend: gloo        # XPU 单卡不用 nccl
+  find_unused_parameters: false
+nccl_p2p: false
+
+# Arc 核显不支持官方 Triton fused kernels（仅 CUDA），必须关闭
+use_fused_kernels: false
+
+# 合成数据/流程验证不加载声码器（本地仅有 v1.4.0 旧声码器，与主分支不兼容）
+val_with_vocoder: false
+
+# Arc XPU 上 Muon_AdamW 的 torch._foreach_lerp_ 触发 level_zero OOM/算子兼容问题，
+# 流程验证先用标准 AdamW（扁平参数，build_optimizer 会整体 ** 传入，不能带嵌套 muon_args）
+optimizer_args:
+  optimizer_cls: torch.optim.AdamW
+  lr: 0.0006
+  weight_decay: 0.0
+  betas: [0.9, 0.999]
+
+# 小样本/流程验证用的保守训练参数（正式训练按数据集调整）
+max_updates: 20
+val_check_interval: 10
+num_sanity_val_steps: 0
+max_batch_frames: 20000
+max_batch_size: 8
+# 注意：ds_workers=0 时 DataLoader 不允许设置 prefetch_factor/persistent_workers；
+# 要开预取就把 ds_workers 设为 >=1（Windows 建议 2）。
+ds_workers: 2
+dataloader_prefetch_factor: 2

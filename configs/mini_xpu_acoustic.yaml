@@ -1,0 +1,83 @@
+# =====================================================================
+# DiffSinger 主分支 v2.5.1 — 最小合成数据集 + Intel XPU 全链路验证配置
+# 用途：data/mini/raw 合成数据 -> binarize -> scripts/train.py(XPU) 跑通真实入口
+# 注意：流程验证用，模型学不到真实歌声；真实训练请替换 datasets/binary_data_dir。
+# 与 xpu_acoustic.yaml 的区别：本配置绑定真实 mini 数据集，可直接 binarize + train。
+# =====================================================================
+base_config: configs/acoustic.yaml
+
+# ---- 数据集（raw 与 binary）----
+datasets:
+  - raw_data_dir: data/mini/raw
+    speaker: mini
+    spk_id: 0
+    language: zh
+    test_prefixes:
+      - mini_006
+      - mini_007
+binary_data_dir: data/mini/binary
+
+# ---- 词典 / 语言 / 说话人 ----
+dictionaries:
+  zh: dictionaries/mini.txt
+num_lang: 1
+use_lang_id: false
+use_spk_id: false
+num_spk: 1
+
+# ---- 特征提取：用 CPU 版 parselmouth（无需 RMVPE）；不启用谐波噪声分离 ----
+pe: parselmouth
+hnsep: world
+use_energy_embed: false
+use_breathiness_embed: false
+use_voicing_embed: false
+use_tension_embed: false
+
+# ---- 数据增强：合成数据先关闭，避免增强器依赖额外模型/算子 ----
+use_key_shift_embed: false
+use_speed_embed: false
+augmentation_args:
+  random_pitch_shifting:
+    enabled: false
+  fixed_pitch_shifting:
+    enabled: false
+  random_time_stretching:
+    enabled: false
+
+# ---- 设备 / 精度（XPU 补丁已注册加速器并短路 get_strategy）----
+pl_trainer_accelerator: xpu
+pl_trainer_devices: 1
+pl_trainer_precision: 32-true
+pl_trainer_strategy:
+  name: auto
+  process_group_backend: gloo
+  nccl_p2p: false
+
+# Arc 核显不支持官方 Triton fused kernels（仅 CUDA）
+use_fused_kernels: false
+
+# 训练验证不加载声码器（本地仅有 v1.4.0 旧声码器，与主分支不兼容）
+val_with_vocoder: false
+
+# Muon 在 XPU 上 _foreach_lerp_ 触发 level_zero OOM，流程验证用标准 AdamW（扁平参数）
+optimizer_args:
+  optimizer_cls: torch.optim.AdamW
+  lr: 0.0006
+  weight_decay: 0.0
+  betas: [0.9, 0.999]
+lr_scheduler_args:
+  scheduler_cls: torch.optim.lr_scheduler.StepLR
+  step_size: 5000
+  gamma: 0.8
+
+# ---- 极小训练规模：只验证管线与 checkpoint 落盘 ----
+max_updates: 20
+val_check_interval: 10
+num_sanity_val_steps: 0
+max_batch_frames: 20000
+max_batch_size: 4
+ds_workers: 2
+dataloader_prefetch_factor: 2
+num_ckpt_keep: 3
+permanent_ckpt_start: 0
+permanent_ckpt_interval: 100000
