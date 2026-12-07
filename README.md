@@ -4,7 +4,7 @@
 
 > 上游协议：**Apache License 2.0**，允许二次发布/修改/商用，但必须保留 LICENSE、NOTICE 与修改说明。详见 [NOTICE](NOTICE)。本仓库是第三方适配，**不是** openvpi 官方项目。
 >
-> 仓库地址：<https://github.com/XO-DD/DiffSinger-XPU>
+> 仓库地址：<https://github.com/xotorchox/DiffSinger-XPU>
 
 ## 这是什么
 
@@ -170,7 +170,7 @@ DiffSinger-XPU/
 - [x] 保留上游 `LICENSE`（Apache-2.0 全文）。
 - [x] 新增 `NOTICE` 注明上游出处、修改文件与 Apache-2.0 第 4 条修改说明。
 - [x] README 注明“第三方适配、非官方”，并保留上游声音伦理使用限制。
-- [x] 署名与仓库地址已填写：<https://github.com/XO-DD/DiffSinger-XPU>。
+- [x] 署名与仓库地址已填写：<https://github.com/xotorchox/DiffSinger-XPU>。
 - [x] 已用 `.gitignore` 排除 `venv_xpu`、模型权重、数据集与训练产物；用 `rebuild_venv_xpu.ps1` 复现环境。
 
 ## 许可
