@@ -20,6 +20,9 @@ checkpoints/
 runs/
 lightning_logs/
 
+# ---- 本地运行证据日志（含本机路径/环境，不入库；本地 zip 归档可保留）----
+evidence/
+
 # ---- 本地环境 / 密钥 ----
 .env
 *.local

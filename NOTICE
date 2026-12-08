@@ -1,7 +1,7 @@
 DiffSinger-XPU
 ==============
 
-本项目（https://github.com/XO-DD/DiffSinger-XPU）是 openvpi/DiffSinger
+本项目（https://github.com/xotorchox/DiffSinger-XPU）是 openvpi/DiffSinger
 （https://github.com/openvpi/DiffSinger，Apache License 2.0）
 的第三方适配分支 / 补丁集合，用于在 Intel Arc 核显（原生 torch.xpu，无 IPEX）上
 打通 DiffSinger 主分支 v2.5.1（上游 HEAD 17d8140，v2.5.1-56-g17d8140）的训练链路。
@@ -41,8 +41,13 @@ limitations under the License.
      关闭仅 CUDA 的 use_fused_kernels、val_with_vocoder=false、
      优化器由 Muon_AdamW 改为 torch.optim.AdamW（规避 XPU 上 _foreach_lerp_ 的
      level_zero OOM/算子兼容问题）、缩小 batch/步数用于流程验证。
+4. basics/base_svs_infer.py（主分支 v2.5.1 推理侧，由 scripts/patch_xpu_training.py
+   的 patch_infer_base() 幂等修改）：
+   - 推理默认设备由 `'cuda' if torch.cuda.is_available() else 'cpu'` 改为 XPU 优先
+     （torch.xpu 可用时 device='xpu:0'，其次 cuda，最后 cpu；CPU 构建也不会因无 torch.xpu 崩溃）。
+   - 该补丁已用 mini_xpu checkpoint + PC-NSF-HiFiGAN 声码器端到端推理出 wav 验证。
 
-新增文件（不修改上游模型结构/损失/推理逻辑）
+新增文件（补丁器 / 脚本 / 配置 / 文档，不含任何模型权重）
 --------------------------------------------
 - configs/mini_xpu_acoustic.yaml：绑定最小合成数据集 data/mini 的 XPU 全链路训练配置。
 - dictionaries/mini.txt：仅含 a/i/u/e 的精简词典，供合成数据通过 check_coverage。
@@ -50,6 +55,18 @@ limitations under the License.
 - scripts/run_mini_xpu_train.ps1：一键 生成数据 -> binarize -> train(XPU)。
 - scripts/probe_*.py、verify_xpu_patch.py、rebuild_venv_xpu.ps1、run_all_xpu_probes.ps1：
   逐级验证探针与环境/编排脚本。
+- scripts/run_mini_xpu_infer.ps1：主分支 mini_xpu 模型 XPU 端到端推理（acoustic + 声码器 -> wav）。
+- scripts/analyze_wav.py：离线 wav 频谱诊断（谱平坦度/质心/高频占比/pyin 与自相关基频），
+  用于区分生成音频是歌声还是采样发散噪声；自动化调用，不含交互暂停。
+- legacy_v140/：针对旧版 openvpi/DiffSinger v1.4.0（旧架构、24kHz/旧声码器，与主分支不通用）
+  的 XPU 推理适配：
+  - patch_v140_xpu.py/.ps1（幂等补丁器，改 v140 副本 3 个文件）；
+  - run_v140_hybrid_cpu_dpm_xpu_voc.py/.ps1（★推荐混合链路：声学 CPU 原生 DPM-Solver 100 步 +
+    XPU 声码器，已人耳验收为正常歌声；进程内 monkeypatch 设备开关，不修改上游源码）；
+  - run_v140_infer_xpu.py/.ps1、run_v140_full_xpu.py/.ps1（全 XPU 实验路径，强制标准 DDPM，
+    人耳试听为噪音，仅保留用于排障/复现 error39）；
+  - diagnostics/：isolate_v140_xpu_vocoder.py（声码器 XPU/CPU 隔离）、test_v140_dpm_xpu.py
+    （复现 XPU 原生 DPM error39）、compare_hybrid_baseline.py（波形相关性对比，仅辅助）。
 
 验证范围
 --------
@@ -59,11 +76,38 @@ torch 2.15.0+xpu + Lightning 2.3.3 + Python 3.11 上验证：
 (b) Lightning Trainer 级 XPU fit；
 (c) 真实 AcousticTask 训练 step（param_device=xpu:0，loss 下降）；
 (d) 真实入口 scripts/binarize.py + scripts/train.py 对最小合成数据集完成
-    binarize、20 步 XPU 训练、validation 与 checkpoint 落盘。
-以上均为“训练链路/流程打通”验证；mini 合成数据不产生可识别歌词的真实歌声模型。
+    binarize、20 步 XPU 训练、validation 与 checkpoint 落盘；
+(e) 主分支 mini_xpu checkpoint 在 XPU 上经 scripts/infer.py acoustic + PC-NSF-HiFiGAN
+    声码器端到端推理出 wav（device=xpu:0）；
+(f) 旧版 v1.4.0 Opencpop 歌手模型（model_ckpt_steps_320000.ckpt）+ 旧 NSF-HiFiGAN 声码器，
+    经 legacy_v140 补丁在 XPU 上以完整 1000 步标准 DDPM（stride=1）完成最小“你好”与官方完整示例
+    （约 27.7s）推理出 wav（exit 0、文件非空、自动频谱指标一度接近 CPU 基线）；但**人耳试听判定为噪音**：
+    旧 Opencpop 模型原生配套 DPM-Solver/PNDM 快速采样，强制标准 DDPM 与模型采样调度不匹配。
+    早期 stride=10 跳步更因 p_sample 单步 beta 调度错位而发散成高频嘶声，已废弃；stride=1 完整步仍未通过人耳验收。
+(g) 旧版 v1.4.0 的**推荐可用混合链路** run_v140_hybrid_cpu_dpm_xpu_voc.py：声学模型显式在 CPU 构建并
+    走原生 DPM-Solver 100 步（与 12-06 试听正常的 CPU 基线同采样路径，最小约 4.9s、完整 27.7s 歌曲约 54.6s），
+    NSF-HiFiGAN 声码器单独搬到 XPU 合成（约 1.4s/2.0s）；完整歌曲 wav（2445356 字节、27.725s）经用户人耳
+    试听确认为正常歌声。声码器设备因素已由隔离实验排除：同一份 XPU 声学 mel/f0 分别喂 XPU/CPU 声码器，
+    逐样本 corr=0.999965、mean_abs_diff=8.9e-05。XPU 原生 DPM-Solver 在 dpm_solver_pytorch.py:1100 的
+    XPU 标量 .item() 同步处报 level_zero error39（UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY），尚未修复，
+    故全 XPU 声学 DPM 暂不可用。
+训练侧 (a)-(d) 为“流程打通”验证；mini 合成数据不产生可识别歌词的真实歌声模型。
+推理侧 (e) 为合成 mini 模型验证链路；(f) 为全 XPU DDPM 实验路径（exit 0 但人耳未通过，仅排障）；
+    (g) 为旧版真实歌手模型当前唯一人耳验收通过的 XPU 工程方案（CPU 声学 DPM + XPU 声码器混合）。
+    本仓库不提供任何歌手模型权重或声码器权重。
 完整歌手模型训练仍需 Opencpop 或自备录音+音素时长标注数据集、主分支配套词典、
 RMVPE（可选）与主分支新版 NSF-HiFiGAN 声码器，且核显算力不适合大规模训练，
 出成品建议使用云 GPU。本项目不提供任何模型权重、数据集，也不保证在其他硬件/驱动上可用。
+
+旧版 v140 线与第三方权重许可
+----------------------------
+legacy_v140/ 下的补丁器与推理脚本以 Apache-2.0 发布；补丁器只修改使用者本地的
+openvpi/DiffSinger v1.4.0 副本（basics/base_svs_infer.py、utils/pitch_utils.py、
+src/diff/diffusion.py），不包含上游源码或模型权重。混合推理脚本
+run_v140_hybrid_cpu_dpm_xpu_voc.py 不修改任何上游文件，仅在进程内 monkeypatch
+torch.xpu.is_available 以命中原生 DPM 分支，并在运行时把声码器搬到 XPU。
+Opencpop 歌手模型、旧 NSF-HiFiGAN 声码器（CC BY-NC-SA 4.0）等权重由使用者自行准备并遵守其各自许可；
+本仓库不随附、不分发任何权重，也不保证旧版模型在其他硬件/驱动上可用。
 
 额外使用限制（来自上游 README，发布时请保留）
 --------------------------------------------
