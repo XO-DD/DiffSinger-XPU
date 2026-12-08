@@ -313,10 +313,52 @@ def write_xpu_yaml():
     print("[write]", CFG)
 
 
+def patch_infer_base():
+    """basics/base_svs_infer.py：推理默认设备 XPU 优先（主分支 v2.5.1 推理侧适配，已用 mini_xpu 端到端出 wav 验证）。"""
+    infer_base = ROOT / "basics" / "base_svs_infer.py"
+    if not infer_base.exists():
+        print("[skip] 找不到", infer_base, "（可能不是主分支布局）")
+        return
+
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    src = infer_base.read_text(encoding="utf-8")
+
+    # 幂等：已打补丁（含标记与 xpu:0）则跳过
+    if "XPU PATCH BEGIN" in src and "xpu:0" in src:
+        print("[patch] base_svs_infer.py 推理 XPU 补丁已存在，跳过")
+        return
+
+    bak = BACKUP_DIR / "base_svs_infer.py.orig"
+    if not bak.exists():
+        shutil.copy2(infer_base, bak)
+        print("[backup]", bak)
+    else:
+        print("[backup] 已存在，保留首次备份:", bak)
+
+    infer_old = "            device = 'cuda' if torch.cuda.is_available() else 'cpu'\n"
+    infer_new = '''            # === XPU PATCH BEGIN ===
+            _xpu = getattr(torch, 'xpu', None)
+            if _xpu is not None and _xpu.is_available():
+                device = 'xpu:0'
+            elif torch.cuda.is_available():
+                device = 'cuda'
+            else:
+                device = 'cpu'
+            # === XPU PATCH END ===
+'''
+    if infer_old not in src:
+        print("FATAL: base_svs_infer.py 未匹配到原始 device 行，需手工补丁")
+        sys.exit(6)
+    src = src.replace(infer_old, infer_new, 1)
+    infer_base.write_text(src, encoding="utf-8")
+    print("[write]", infer_base)
+
+
 def main():
     print("[root]", ROOT)
     patch_training_utils()
     patch_pe_init()
+    patch_infer_base()
     write_xpu_yaml()
     print("PATCH_DONE")
 
