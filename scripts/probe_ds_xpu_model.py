@@ -4,7 +4,7 @@ DiffSinger 主分支(v2.5.1) 真实模型 XPU 前向/反向探针
 - 不依赖数据集、不启动 Lightning Trainer
 - 用主分支 configs/acoustic.yaml 加载全局 hparams，构造 DiffSingerAcoustic
 - 模型与合成 batch 手动搬到 xpu，跑 forward + backward + optimizer step
-在 YING 上用 D:\diffsinger\venv_xpu\Scripts\python.exe 运行。
+在 YING 上用 D:\\diffsinger\\venv_xpu\\Scripts\\python.exe 运行。
 """
 import os
 import sys
@@ -23,7 +23,7 @@ for c in CANDIDATES:
         ROOT = Path(c)
         break
 if ROOT is None:
-    print("FATAL: 未找到主分支仓库（需要含 scripts/train.py 与 modules/toplevel.py 的 D:\diffsinger）")
+    print("FATAL: 未找到主分支仓库（需要含 scripts/train.py 与 modules/toplevel.py 的 D:\\diffsinger）")
     sys.exit(2)
 os.chdir(str(ROOT))
 sys.path.insert(0, str(ROOT))
@@ -156,3 +156,4 @@ except Exception:
     sys.exit(6)
 
 print("DONE")
+#（注：内容由AI生成）

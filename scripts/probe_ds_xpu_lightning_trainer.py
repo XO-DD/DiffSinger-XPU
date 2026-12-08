@@ -6,7 +6,7 @@ DiffSinger 主分支 v2.5.1 —— Lightning Trainer 级 XPU 集成探针 (v2: �
   2) Trainer(accelerator="xpu", devices=1, precision="32-true",
             strategy=SingleDeviceStrategy(device=torch.device("xpu")))；
   3) 真实 DiffSingerAcoustic 挂进 LightningModule，trainer.fit 跑合成 batch。
-不依赖数据集/词典/声码器。YING: D:\diffsinger\venv_xpu\Scripts\python.exe
+不依赖数据集/词典/声码器。YING: D:\\diffsinger\\venv_xpu\\Scripts\\python.exe
 """
 import os
 import sys
@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(r"D:\diffsinger")
 if not Path(ROOT, "scripts", "train.py").exists():
-    print("FATAL: 未找到 D:\diffsinger 主分支"); sys.exit(2)
+    print("FATAL: 未找到 D:\\diffsinger 主分支"); sys.exit(2)
 os.chdir(str(ROOT)); sys.path.insert(0, str(ROOT))
 
 import torch  # noqa: E402
@@ -190,3 +190,4 @@ except Exception:
     sys.exit(6)
 
 print("DONE")
+#（注：内容由AI生成）

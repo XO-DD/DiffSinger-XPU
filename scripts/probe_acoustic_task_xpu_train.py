@@ -4,7 +4,7 @@ DiffSinger 主分支 AcousticTask 真实训练 step 的 XPU 端到端探针（�
 - 加载 configs/xpu_acoustic.yaml（已关 val_with_vocoder、accelerator=xpu、32-true）
 - 实例化 AcousticTask（真实 69M 模型 + 损失 + 优化器）
 - 用 Lightning Trainer(xpu 策略) + 合成 DataLoader 跑 2 个 training step
-在 YING: D:\diffsinger\venv_xpu\Scripts\python.exe
+在 YING: D:\\diffsinger\\venv_xpu\\Scripts\\python.exe
 """
 import os
 import sys
